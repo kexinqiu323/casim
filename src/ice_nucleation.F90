@@ -83,6 +83,18 @@ contains
     ! variables for surface site based parameterisations
     real(wp) :: n_sites, surf_area
     
+    ! variables for soot deposition nucleation
+    real(wp) :: dN_dep, dnumber_dep, dmass_dep
+    real(wp) :: SA_u, N_BC_u, N_BC_kg, BC_particle_area
+    real(wp) :: ns_u, frac_u, qv_excess
+
+    ! Ullrich et al. (2017) parameters
+    real(wp), parameter :: alpha_u=46.021_wp
+    real(wp), parameter :: beta_u=0.011_wp
+    real(wp), parameter :: gamma_u=248.560_wp
+    real(wp), parameter :: kappa_u=0.148_wp
+    real(wp), parameter :: lambda_u=237.570_wp
+
     integer :: k
 
     logical :: l_condition
@@ -181,7 +193,12 @@ contains
              l_condition=( cloud_number >= nl_tidy .and. Tc < 0)
           case (10)
              l_condition=( cloud_number >= nl_tidy .and. Tc < 0)
-             
+          case (11)
+             l_condition=((Sw(k) >= -0.001 .and. &
+                           Tc < -8 .and. Tc > -38) .or. &
+                           Si(k) >= 0.08 .or. &
+                          (Tc <= -38.0_wp .and. &
+                           Sw(k) < 0.0_wp .and. Si(k) > 0.0_wp))
           end select
           
           if (l_condition) then
@@ -194,6 +211,7 @@ contains
              
              dN_contact=0.0
              dN_imm=0.0
+             dN_dep=0.0
              select case(iopt_inuc)
              case default
                 ! Cooper
@@ -353,7 +371,68 @@ contains
                       dN_imm=0.0
                    end if
                 end if
-                
+
+             case (11)
+                ! Ullrich et al. (2017) soot deposition nucleation
+
+                if (Tc <= -38.0_wp .and. Sw(k) < 0.0_wp) then
+
+                   if (Si(k) > 0.0_wp .and. &
+                       ice_params%l_2m .and. l_2mi) then
+
+                      ! TODO: Obtain BC information from UKCA
+                      ! SA_u: BC surface area concentration (m2/m3)
+                      ! N_BC_u: BC number concentration (1/m3)
+
+                      SA_u=0.0_wp
+                      N_BC_u=0.0_wp
+
+                      if (SA_u > 0.0_wp .and. &
+                          N_BC_u > 0.0_wp .and. &
+                          rho(k,ixy_inner) > 0.0_wp) then
+
+                         ! Mean surface area per BC particle (m2)
+                         BC_particle_area=SA_u/N_BC_u
+
+                         ! BC number mixing ratio (1/kg)
+                         N_BC_kg=N_BC_u/rho(k,ixy_inner)
+
+                         ! Ice nucleation active site density (1/m2)
+                         ns_u=EXP(alpha_u*Si(k)**0.25_wp* &
+                              COS(beta_u*(Tk-gamma_u))**2 * &
+                              (pi/2.0_wp-ATAN(kappa_u* &
+                              (Tk-lambda_u)))/pi)
+
+                         ! Activated fraction
+                         frac_u=1.0_wp-EXP(-ns_u*BC_particle_area)
+
+                         ! ice number (1/kg)
+                         dN_dep=frac_u*N_BC_kg
+                         dN_dep=MAX(dN_dep-qfields(k,i_ni),0.0_wp)
+                         dN_dep=MIN(N_BC_kg,dN_dep)
+                      end if
+                   end if
+
+                else
+
+                   ! Retain the existing Cooper treatment
+                   if (ql * cf_liquid > ql_small) then
+
+                      dN_imm=5.0*exp(-0.304*Tc)/rho(k,ixy_inner)
+
+                      if (iopt_act .eq. 0) then
+
+                         if (l_nudge_to_cooper) then
+                            dN_imm=(dN_imm-ice_number)*0.8
+                         else
+                            dN_imm=MAX(dN_imm-ice_number,0.0)
+                         end if
+
+                      end if
+                   end if
+
+                end if
+
              end select
              
              if (cloud_params%l_2m) dN_imm=min(dN_imm, cloud_number)
@@ -407,6 +486,32 @@ contains
                    end if
                 end if
              end if
+
+             ! Deposition nucleation
+             if (dN_dep > 0.0_wp .and. nucleated_ice_mass > 0.0_wp) then
+
+                qis=qisaturation(Tk,pressure(k,ixy_inner)/100.0)
+                qv_excess=MAX(qv-qis,0.0_wp)
+
+                ! Limit by available water vapour
+                dN_dep=MIN(dN_dep,qv_excess/nucleated_ice_mass)
+                dnumber_dep=dN_dep/dt
+
+                if (dnumber_dep > ni_tidy) then
+
+                   dmass_dep=dnumber_dep*nucleated_ice_mass
+
+                   procs(i_qv,i_inuc%id)%column_data(k)=-dmass_dep
+
+                   procs(i_qi,i_inuc%id)%column_data(k)= &
+                        procs(i_qi,i_inuc%id)%column_data(k)+dmass_dep
+
+                   procs(i_ni,i_inuc%id)%column_data(k)= &
+                        procs(i_ni,i_inuc%id)%column_data(k)+dnumber_dep
+
+                end if
+             end if
+
           end if
        end if ! l_Tcold
     enddo  ! k loop
