@@ -411,8 +411,8 @@ contains
        theta, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,       &
        a14, a15, a16, a17, a18, a19, a20,                                   &
        exner, pressure, rho, w, tke, dz,                                    &
-       cfliq, cfice, cfsnow, cfrain, cfgr,    &
-       BCMass, BCModeNumber,                  &
+       cfliq, cfice, cfsnow, cfrain, cfgr,                                  &
+       BCMass, BCModeNumber,BCSurfaceArea,                                  &
        dqv, dq1, dq2, dq3, dq4, dq5, dq6, dq7, dq8, dq9, dq10, dq11, dq12,  &
        dq13, dth, da1, da2, da3, da4, da5, da6, da7, da8, da9, da10, da11,  &
        da12, da13, da14, da15, da16, da17,                                  &
@@ -456,6 +456,8 @@ contains
     ! BC mass and modal number mixing ratios
     real(wp), intent(in) :: BCMass(kl:, il:, jl:, :)
     real(wp), intent(in) :: BCModeNumber(kl:, il:, jl:, :)
+    ! BC-equivalent surface area [m2 kg-1]
+    real(wp), intent(in) :: BCSurfaceArea(kl:, il:, jl:, :)
 
     ! Aerosol fields in
     real(wp), intent(in) :: a1( kl:ku, il:iu, jl:ju ), a2( kl:ku, il:iu, jl:ju )   &
@@ -683,7 +685,7 @@ contains
             , dustphys, dustchem, dustact                                         &
             , aeroice, dustliq                                                    &
             , aerofields, daerofields, aerosol_tend, aerosol_procs                &
-            , rhcrit_1d,kl, il, jl, BCMass, BCModeNumber)
+            , rhcrit_1d,kl, il, jl, BCMass, BCModeNumber,BCSurfaceArea)
 
        !end do ! ixy_inner
        !--------------------------------------------------
@@ -870,7 +872,7 @@ contains
        , dustphys, dustchem, dustact                                          &
        , aeroice, dustliq                                                     &
        , aerofields, daerofields, aerosol_tend, aerosol_procs                 &
-       , rhcrit_1d,kl, il, jl, BCMass, BCModeNumber)
+       , rhcrit_1d,kl, il, jl, BCMass, BCModeNumber,BCSurfaceArea)
 
 
     USE yomhook, ONLY: lhook, dr_hook
@@ -893,6 +895,8 @@ contains
     ! BC mass and modal number mixing ratios
     real(wp), intent(in) :: BCMass(kl:, il:, jl:, :)
     real(wp), intent(in) :: BCModeNumber(kl:, il:, jl:, :)
+    ! BC-equivalent surface area [m2 kg-1]
+    real(wp), intent(in) :: BCSurfaceArea(kl:, il:, jl:, :)
 
     real(wp), intent(inout) :: qfields(:,:,:), dqfields(:,:,:), tend(:,:,:)
     real(wp), intent(in) :: cffields(:,:,:)
@@ -1272,7 +1276,8 @@ contains
                   procs(:,:,ixy_inner), dustphys, aeroact, dustliq,            &
                   aerosol_procs(:,:,ixy_inner),                                &
                   BCMass(k_start:k_end,ix,jy,:),                               &
-                  BCModeNumber(k_start:k_end,ix,jy,:))
+                  BCModeNumber(k_start:k_end,ix,jy,:),                         &
+                  BCSurfaceArea(k_start:k_end,ix,jy,:))
              end if
 
              !------------------------------------------------------

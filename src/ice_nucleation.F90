@@ -26,7 +26,7 @@ contains
   !> yet properly concidered.  Such freezing mechanisms should consider the
   !> processing of the aerosol in different ways.
   subroutine inuc(ixy_inner, dt, nz, l_Tcold, qfields, cffields, procs, dustphys, aeroact, dustliq, &
-       aerosol_procs,BCMass, BCModeNumber)
+       aerosol_procs,BCMass, BCModeNumber,BCSurfaceArea)
 
     USE yomhook, ONLY: lhook, dr_hook
     USE parkind1, ONLY: jprb, jpim
@@ -50,6 +50,8 @@ contains
     ! BC mass and modal number mixing ratios
     real(wp), intent(in) :: BCMass(:,:)
     real(wp), intent(in) :: BCModeNumber(:,:)
+    ! BC-equivalent surface area [m2 kg-1]
+    real(wp), intent(in) :: BCSurfaceArea(:,:)
 
     ! optional aerosol fields to be processed
     type(process_rate), intent(inout), optional, target :: aerosol_procs(:,:)
@@ -89,8 +91,9 @@ contains
     
     ! variables for soot deposition nucleation
     real(wp) :: dN_dep, dnumber_dep, dmass_dep
-    real(wp) :: SA_u, N_BC_u, N_BC_kg, BC_particle_area
+    real(wp) :: N_BC_kg, BC_particle_area
     real(wp) :: ns_u, frac_u, qv_excess
+    integer :: imode
 
     ! Ullrich et al. (2017) parameters
     real(wp), parameter :: alpha_u=46.021_wp
@@ -384,37 +387,42 @@ contains
                    if (Si(k) > 0.0_wp .and. &
                        ice_params%l_2m .and. l_2mi) then
 
-                      ! TODO: Obtain BC information from UKCA
-                      ! SA_u: BC surface area concentration (m2/m3)
-                      ! N_BC_u: BC number concentration (1/m3)
 
-                      SA_u=0.0_wp
-                      N_BC_u=0.0_wp
+                   ! Ice nucleation active site density (1/m2)
+                   ns_u=EXP(alpha_u*Si(k)**0.25_wp* &
+                        COS(beta_u*(Tk-gamma_u))**2 * &
+                        (pi/2.0_wp-ATAN(kappa_u* &
+                        (Tk-lambda_u)))/pi)
 
-                      if (SA_u > 0.0_wp .and. &
-                          N_BC_u > 0.0_wp .and. &
-                          rho(k,ixy_inner) > 0.0_wp) then
+                   ! Calculate ice nucleation for each BC-containing mode
+                   N_BC_kg=0.0_wp
+                   dN_dep=0.0_wp
 
-                         ! Mean surface area per BC particle (m2)
-                         BC_particle_area=SA_u/N_BC_u
+                   do imode=1,size(BCModeNumber,2)
 
-                         ! BC number mixing ratio (1/kg)
-                         N_BC_kg=N_BC_u/rho(k,ixy_inner)
+                      if (BCSurfaceArea(k,imode) > 0.0_wp .and. &
+                          BCModeNumber(k,imode) > 0.0_wp) then
 
-                         ! Ice nucleation active site density (1/m2)
-                         ns_u=EXP(alpha_u*Si(k)**0.25_wp* &
-                              COS(beta_u*(Tk-gamma_u))**2 * &
-                              (pi/2.0_wp-ATAN(kappa_u* &
-                              (Tk-lambda_u)))/pi)
+                         ! Mean BC-equivalent surface area per particle (m2)
+                         BC_particle_area=BCSurfaceArea(k,imode)/ &
+                              BCModeNumber(k,imode)
 
                          ! Activated fraction
                          frac_u=1.0_wp-EXP(-ns_u*BC_particle_area)
 
-                         ! ice number (1/kg)
-                         dN_dep=frac_u*N_BC_kg
-                         dN_dep=MAX(dN_dep-qfields(k,i_ni),0.0_wp)
-                         dN_dep=MIN(N_BC_kg,dN_dep)
+                         ! Sum ice number and available aerosol number (1/kg)
+                         dN_dep=dN_dep+frac_u*BCModeNumber(k,imode)
+                         N_BC_kg=N_BC_kg+BCModeNumber(k,imode)
+
                       end if
+
+                   end do
+
+                   ! Account for existing ice and limit by aerosol number
+                   dN_dep=MAX(dN_dep-MAX(qfields(k,i_ni),0.0_wp),0.0_wp)
+                   dN_dep=MIN(N_BC_kg,dN_dep)
+
+
                    end if
 
                 else
