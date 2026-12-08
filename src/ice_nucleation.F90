@@ -26,7 +26,7 @@ contains
   !> yet properly concidered.  Such freezing mechanisms should consider the
   !> processing of the aerosol in different ways.
   subroutine inuc(ixy_inner, dt, nz, l_Tcold, qfields, cffields, procs, dustphys, aeroact, dustliq, &
-       aerosol_procs)
+       aerosol_procs,BCMass, BCModeNumber)
 
     USE yomhook, ONLY: lhook, dr_hook
     USE parkind1, ONLY: jprb, jpim
@@ -46,6 +46,10 @@ contains
     type(aerosol_phys), intent(in) :: dustphys(:)
     type(aerosol_active), intent(in) :: aeroact(:)
     type(aerosol_active), intent(in) :: dustliq(:)
+
+    ! BC mass and modal number mixing ratios
+    real(wp), intent(in) :: BCMass(:,:)
+    real(wp), intent(in) :: BCModeNumber(:,:)
 
     ! optional aerosol fields to be processed
     type(process_rate), intent(inout), optional, target :: aerosol_procs(:,:)

@@ -412,6 +412,7 @@ contains
        a14, a15, a16, a17, a18, a19, a20,                                   &
        exner, pressure, rho, w, tke, dz,                                    &
        cfliq, cfice, cfsnow, cfrain, cfgr,    &
+       BCMass, BCModeNumber,                  &
        dqv, dq1, dq2, dq3, dq4, dq5, dq6, dq7, dq8, dq9, dq10, dq11, dq12,  &
        dq13, dth, da1, da2, da3, da4, da5, da6, da7, da8, da9, da10, da11,  &
        da12, da13, da14, da15, da16, da17,                                  &
@@ -451,6 +452,10 @@ contains
     real(wp), intent(in) :: w( kl:ku, il:iu, jl:ju )
     real(wp), intent(in) :: tke( kl:ku, il:iu, jl:ju )
     real(wp), intent(in) :: dz( kl:ku, il:iu, jl:ju )
+
+    ! BC mass and modal number mixing ratios
+    real(wp), intent(in) :: BCMass(kl:, il:, jl:, :)
+    real(wp), intent(in) :: BCModeNumber(kl:, il:, jl:, :)
 
     ! Aerosol fields in
     real(wp), intent(in) :: a1( kl:ku, il:iu, jl:ju ), a2( kl:ku, il:iu, jl:ju )   &
@@ -678,7 +683,7 @@ contains
             , dustphys, dustchem, dustact                                         &
             , aeroice, dustliq                                                    &
             , aerofields, daerofields, aerosol_tend, aerosol_procs                &
-            , rhcrit_1d)
+            , rhcrit_1d,kl, il, jl, BCMass, BCModeNumber)
 
        !end do ! ixy_inner
        !--------------------------------------------------
@@ -865,7 +870,7 @@ contains
        , dustphys, dustchem, dustact                                          &
        , aeroice, dustliq                                                     &
        , aerofields, daerofields, aerosol_tend, aerosol_procs                 &
-       , rhcrit_1d)
+       , rhcrit_1d,kl, il, jl, BCMass, BCModeNumber)
 
 
     USE yomhook, ONLY: lhook, dr_hook
@@ -882,6 +887,13 @@ contains
     ! integer, intent(in) :: ix, jy
 
     real(wp), intent(in) :: rhcrit_1d(:)
+
+    integer, intent(in) :: kl, il, jl
+
+    ! BC mass and modal number mixing ratios
+    real(wp), intent(in) :: BCMass(kl:, il:, jl:, :)
+    real(wp), intent(in) :: BCModeNumber(kl:, il:, jl:, :)
+
     real(wp), intent(inout) :: qfields(:,:,:), dqfields(:,:,:), tend(:,:,:)
     real(wp), intent(in) :: cffields(:,:,:)
 
@@ -1258,7 +1270,9 @@ contains
                 call inuc(ixy_inner,step_length, nz, l_Tcold(:,ixy_inner),     &
                   qfields(:,:,ixy_inner), cffields(:,:,ixy_inner),             &
                   procs(:,:,ixy_inner), dustphys, aeroact, dustliq,            &
-                  aerosol_procs(:,:,ixy_inner))
+                  aerosol_procs(:,:,ixy_inner),                                &
+                  BCMass(k_start:k_end,ix,jy,:),                               &
+                  BCModeNumber(k_start:k_end,ix,jy,:))
              end if
 
              !------------------------------------------------------
